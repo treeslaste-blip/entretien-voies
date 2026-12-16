@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entretien voies</title>
+<meta name="claude:search" content="Application de terrain pour l'entretien des voies du métro : on photographie l'étiquette d'un équipement, l'app retrouve son nom dans la liste des modules, puis on note la position (gauche, centré, droite), le PK, une photo du module et son état. Un tableau récapitule les modules relevés et l'ensemble s'exporte en fichier Excel au format de la feuille de maintenance. Formulaire en étapes, gros boutons, bandeau noir et jaune.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: outil de terrain, direct, lisible en plein jour avec des gants.
+   IDEA: la planchette de relevé du poseur de voie, bandeau noir/jaune de sécurité.
+   PICTURE: le tableau des relevés et, dans le parcours, les rails dessinés sur les boutons de position.
+   COLOUR and TYPE: noir de ballast, jaune sécurité, vert OK, rouge NOK ; Barlow Condensed + Barlow.
+   LAYOUT: une colonne, barre d'action collée en bas, cibles de 56px. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ea,#111315);--card:light-dark(#fff,#1b1e21);--ink:light-dark(#15171a,#f1efe8);--mut:light-dark(#5b5f64,#a2a6aa);--line:light-dark(#d8d4c8,#2f3337);--yel:#ffcc00;--blk:#15171a;--ok:light-dark(#1d7f46,#45c47b);--nok:light-dark(#c4352a,#ff6e61);--sel:light-dark(#fff6cc,#3a3210)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.cond{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--blk);color:#f6f3e8;padding:16px max(4vw,16px) 22px;position:relative}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:8px;background:repeating-linear-gradient(-45deg,var(--yel) 0 14px,var(--blk) 14px 28px)}
+.top h1{font-size:34px}
+.top p{margin:2px 0 0;color:#c9c5b8;font-size:14px}
+.wrap{max-width:760px;margin:0 auto;padding:16px max(4vw,14px) 140px}
+.hdr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.f label{display:block;font-size:13px;color:var(--mut);font-weight:600;margin-bottom:2px}
+.f input,.f textarea{width:100%;font-size:16px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);min-height:46px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{font-weight:600}.seg button.on{background:var(--blk);color:var(--yel)}
+:root[data-theme=dark] .seg button.on{background:var(--yel);color:var(--blk)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .seg button.on{background:var(--yel);color:var(--blk)}}
+.lh{display:flex;justify-content:space-between;align-items:baseline;margin:22px 2px 8px}
+.lh h2{font-size:26px}.lh span{color:var(--mut);font-size:14px}
+.grid{display:grid;grid-template-columns:30px minmax(0,1fr) 62px 58px 44px;gap:8px;align-items:center}
+.th{font-size:12px;color:var(--mut);font-weight:600;padding:0 10px 4px}
+.row{width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:6px;transition:background .6s}
+.row.flash{background:var(--sel)}
+.num{font-family:"Barlow Condensed";font-weight:700;font-size:18px;color:var(--mut)}
+.nm b{display:block;font-weight:600;overflow-wrap:anywhere;line-height:1.25}
+.nm small{color:var(--mut);font-size:13px;display:flex;gap:8px;align-items:center}
+.cam{display:inline-flex;gap:2px;align-items:center}
+.pos-c{font-size:14px;font-weight:600}
+.pk{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.st{font-size:13px;font-weight:700;text-align:center;border-radius:6px;padding:2px 0}
+.st.ok{color:var(--ok)}.st.nok{color:#fff;background:var(--nok)}
+.empty{border:2px dashed var(--line);border-radius:12px;padding:28px 18px;text-align:center;color:var(--mut)}
+.empty svg{display:block;margin:0 auto 10px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.ghost{border:1.5px solid var(--line);border-radius:10px;padding:8px 14px;font-weight:600;background:var(--card)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px max(4vw,14px) calc(10px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center;z-index:5}
+.bar>*{flex:1;max-width:370px}
+.go{background:var(--yel);color:var(--blk);font-weight:700;font-size:18px;border-radius:12px;min-height:56px;padding:0 14px}
+.go:disabled{opacity:.4;cursor:not-allowed}
+.alt{border:2px solid var(--ink);border-radius:12px;font-weight:700;min-height:56px;padding:0 14px}
+@media(max-width:420px){.grid{grid-template-columns:24px minmax(0,1fr) 54px 50px 40px;gap:6px}.row{padding:9px 8px}}
+</style>
+<div id="home">
+  <header class="top"><h1>Entretien voies</h1><p>Relevé des équipements, module par module</p></header>
+  <main class="wrap">
+    <section class="hdr" aria-label="Rapport">
+      <div class="f"><label for="eq">Équipe</label><input id="eq" placeholder="SM-02" autocomplete="off"></div>
+      <div class="f"><label for="sta">Station / voie N°</label><input id="sta" list="stas" placeholder="VOIE527" autocomplete="off"><datalist id="stas"></datalist></div>
+      <div class="f"><label>Voie</label><div class="seg" id="voie"><button data-v="1">Voie 1</button><button data-v="2">Voie 2</button></div></div>
+      <div class="f"><label for="dt">Date</label><input id="dt" type="date"></div>
+    </section>
+    <div class="lh"><h2>Modules relevés</h2><span id="cnt"></span></div>
+    <div id="list"></div>
+    <div class="tools">
+      <button class="ghost" id="reset">Nouveau rapport</button>
+    </div>
+  </main>
+  <div class="bar"><button class="alt" id="exp">Exporter Excel</button><button class="go" id="add">+ Nouveau module</button></div>
+</div>
+
+<style>
+.wtop{background:var(--blk);color:#f6f3e8;padding:12px max(4vw,16px) 20px;position:relative}
+.wtop::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:repeating-linear-gradient(-45deg,var(--yel) 0 12px,var(--blk) 12px 24px)}
+.wrow{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.wrow small{color:#c9c5b8}
+.wrow button{color:#f6f3e8;font-weight:600;padding:0 4px}
+.dots{display:flex;gap:6px;margin:8px 0 10px}.dots i{flex:1;height:5px;border-radius:3px;background:#3b3f44}.dots i.done{background:#8d8a7d}.dots i.on{background:var(--yel)}
+.wtop h2{font-size:32px}
+.shot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:240px;border:2.5px dashed var(--line);border-radius:14px;background:var(--card);text-align:center;padding:18px;cursor:pointer;overflow:hidden}
+.shot b{font-size:20px}.shot small{color:var(--mut)}
+.shot.has{padding:0;border-style:solid;min-height:0}.shot img{display:block;width:100%;max-height:52vh;object-fit:contain;background:#000}
+.retake{display:block;text-align:center;color:var(--mut);font-size:13px;margin-top:4px}
+.msg{min-height:24px;margin:12px 0 6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.spin{width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--yel);border-radius:50%;animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+.opts{display:grid;gap:6px;margin:6px 0 12px}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;min-height:52px}
+.opt b{overflow-wrap:anywhere}.opt small{color:var(--mut);white-space:nowrap}
+.opt.sel{border-color:var(--ink);background:var(--sel);box-shadow:inset 4px 0 0 var(--yel)}
+.lbl{font-size:13px;font-weight:600;color:var(--mut);margin:14px 0 4px}
+.posb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.posb button{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px 6px 14px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:20px;font-weight:700;font-family:"Barlow Condensed"}
+.posb button.sel{border-color:var(--ink);background:var(--sel);box-shadow:0 0 0 3px var(--yel)}
+.posb svg{width:100%;max-width:120px;height:auto}
+.hint{color:var(--mut);font-size:15px;margin:12px 0 0}
+.big input{font-size:34px;font-family:"Barlow Condensed";font-weight:700;letter-spacing:.02em;min-height:72px;text-align:center}
+.etat{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.etat button{border:2px solid var(--line);border-radius:14px;background:var(--card);min-height:84px;font:700 30px "Barlow Condensed"}
+.etat button.sel.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.etat button.sel.nok{background:var(--nok);border-color:var(--nok);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chips button{border:1.5px solid var(--line);border-radius:20px;padding:4px 12px;background:var(--card);font-size:14px}
+.skip{display:block;margin:10px auto 0;color:var(--mut);text-decoration:underline}
+.del{color:var(--nok);font-weight:600;margin-top:28px;display:block}
+</style>
+<div id="wiz" hidden>
+  <header class="wtop">
+    <div class="wrow"><small id="wstep"></small><button id="wcancel">Annuler</button></div>
+    <div class="dots" id="wdots"></div>
+    <h2 id="wtitle"></h2>
+  </header>
+  <main class="wrap" id="wbody"></main>
+  <div class="bar"><button class="alt" id="wback">Retour</button><button class="go" id="wnext">Valider</button></div>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:20;padding:16px}
+.dlg{background:var(--card);border-radius:16px;padding:20px;max-width:440px;width:100%}
+.dlg p{margin:0 0 16px;font-size:17px}.dlg div{display:flex;gap:10px}.dlg button{flex:1}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;background:var(--blk);color:#f6f3e8;border-radius:10px;padding:10px 16px;max-width:min(92vw,480px);z-index:30;font-size:15px;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+</style>
+<style>
+.manual{display:block;width:100%;margin-top:12px;border:2px solid var(--ink);border-radius:12px;min-height:52px;font-weight:700;background:var(--card)}
+.nomf input{font-size:22px;font-weight:600;min-height:56px}
+</style>
+<div class="ov" id="ov" hidden><div class="dlg" role="dialog" aria-modal="true"><p id="ovt"></p><div><button class="alt" id="ovno">Annuler</button><button class="go" id="ovyes">Confirmer</button></div></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="application/json" id="stns">["VOIE501", "VOIE505", "VOIE506", "VOIE508", "VOIE509", "VOIE512", "VOIE516", "VOIE520", "VOIE521", "VOIE522", "VOIE524", "VOIE527", "VOIE528", "VOIE529", "VOIE533", "VOIE534", "VOIE535", "VOIE536", "VOIE538", "VOIE541", "VOIE542", "VOIE543", "VOIE544", "VOIE550", "VOIE551", "VOIE560", "VOIE561", "VOIE562", "VOIE562B", "VOIE562C", "VOIE562P", "VOIE562PC", "VOIE563", "VOIE566", "VOIE567", "VOIE580", "VOIE581", "VOIE582", "VOIE589"]</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const STNS=JSON.parse($('#stns').textContent);
+const AND=window.Android&&window.Android.isNative?window.Android:null; /* présent seulement dans l'app Android */
+const STEPS=[{k:'bloc',t:'Photo du bloc'},{k:'pos',t:'Position dans la voie'},{k:'pk',t:'PK'},{k:'photo',t:'Photo du module'},{k:'etat',t:'État'}];
+const POS={G:'Gauche',M:'Centré',D:'Droite'};
+const COMS=['Identification manquante','Identification provisoire','Illisible','Manque repère',"Infiltration d'eau","Pas d'étiquette"];
+const CAM='<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M1 3h3l1.2-2h3.6L10 3h3v8H1z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="7" r="2.2" fill="currentColor"/></svg>';
+let S={hdr:{equipe:'',station:'',voie:'1',date:today()},rows:[]};
+let W=null,sample=null,downloads=null;
+const nz=s=>String(s||'').toUpperCase().normalize('NFD').replace(/[^A-Z0-9]/g,'');
+
+/* stockage local (IndexedDB) */
+let dbp=null;
+function idb(){if(!dbp)dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('entretien-voies',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return dbp}
+let warned=false;
+async function save(){try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(S,'rapport');tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(e){if(!warned){warned=true;note("Sauvegarde sur le téléphone impossible ici : exportez avant de fermer l'app.")}}}
+async function load(){try{const db=await idb();const v=await new Promise((res,rej)=>{const r=db.transaction('kv').objectStore('kv').get('rapport');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});if(v&&Array.isArray(v.rows)){S.hdr=v.hdr||S.hdr;S.rows=v.rows;S.rows.forEach(r=>{if(!r.v)r.v=S.hdr.voie||'1'})}S.hdr.date=today();save()}catch(e){}
+  $('#stas').innerHTML=STNS.map(s=>`<option value="${esc(s)}">`).join('');fillHdr();renderHome()}
+
+/* tableau */
+function fillHdr(){$('#eq').value=S.hdr.equipe||'';$('#sta').value=S.hdr.station||'';$('#dt').value=S.hdr.date||today();
+  document.querySelectorAll('#voie button').forEach(b=>{b.classList.toggle('on',b.dataset.v===S.hdr.voie);const c=S.rows.filter(r=>r.v===b.dataset.v).length;b.textContent=`Voie ${b.dataset.v}${c?` (${c})`:''}`})}
+const VR=()=>S.rows.map((r,i)=>[r,i]).filter(([r])=>r.v===S.hdr.voie);
+function renderHome(){const R=VR();$('#cnt').textContent=R.length?`${R.length} module${R.length>1?'s':''} en voie ${S.hdr.voie}`:`Voie ${S.hdr.voie}`;
+  $('#list').innerHTML=R.length?`<div class="grid th"><span>N°</span><span>Module</span><span>Position</span><span style="text-align:right">PK</span><span style="text-align:center">État</span></div>`+
+  R.map(([r,i],j)=>`<button class="row grid" data-i="${i}"><span class="num">${j+1}</span><span class="nm"><b>${esc(r.n)}</b><small>${r.t?`<span>${esc(r.t)}</span>`:''}${r.ph1||r.ph2?`<span class="cam">${CAM}${(r.ph1?1:0)+(r.ph2?1:0)}</span>`:''}${r.c?`<span>${esc(r.c)}</span>`:''}</small></span><span class="pos-c">${esc(POS[r.p]||'–')}</span><span class="pk">${esc(r.k)}</span><span class="st ${r.e==='OK'?'ok':r.e==='NOK'?'nok':''}">${esc(r.e||'–')}</span></button>`).join('')
+  :`<div class="empty"><svg width="120" height="54" viewBox="0 0 120 54" aria-hidden="true"><g stroke="currentColor" stroke-width="3"><path d="M30 2v50M90 2v50"/><path d="M18 10h84M18 27h84M18 44h84" stroke-width="5" opacity=".35"/></g><circle cx="60" cy="27" r="7" fill="#ffcc00" stroke="#15171a" stroke-width="2"/></svg>Aucun module pour l'instant.<br>Touchez <b>+ Nouveau module</b> pour commencer.</div>`}
+function flash(i){const el=document.querySelector(`.row[data-i="${i}"]`);if(!el)return;el.scrollIntoView({block:'center'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1400)}
+function show(id){['home','wiz'].forEach(x=>$('#'+x).hidden=x!==id);scrollTo(0,0)}
+
+/* parcours */
+function openWiz(i){const d=i==null?{n:'',t:'',p:'',k:'',h:'',e:'OK',c:'',ph1:'',ph2:'',v:S.hdr.voie}:Object.assign({},S.rows[i]);
+  W={i,d,step:0,lu:'',msg:'',busy:false,man:i!=null};show('wiz');renderWiz()}
+function closeWiz(){W=null;show('home');fillHdr();renderHome()}
+function valid(){const d=W.d,k=STEPS[W.step].k;return k==='bloc'?!!d.n.trim():k==='pos'?!!d.p:k==='pk'?!!String(d.k).trim():k==='photo'?!!d.ph2:true}
+function upd(){$('#wnext').disabled=!valid()}
+function shotHtml(k,title,sub){const v=W.d[k];const tag=AND?'button':'label';return `<${tag} ${AND?`type="button" data-act="cam" data-ph="${k}" style="width:100%"`:''} class="shot ${v?'has':''}">${v?`<img src="${esc(v)}" alt="${esc(title)}">`:`<svg width="64" height="54" viewBox="0 0 14 12" aria-hidden="true"><path d="M1 3h3l1.2-2h3.6L10 3h3v8H1z" fill="none" stroke="currentColor" stroke-width=".9"/><circle cx="7" cy="7" r="2.2" fill="#ffcc00" stroke="currentColor" stroke-width=".6"/></svg><b>${esc(title)}</b><small>${esc(sub)}</small>`}${AND?'':`<input type="file" accept="image/*" capture="environment" data-ph="${k}" hidden>`}</${tag}>${v?'<span class="retake">Touchez la photo pour la reprendre</span>':''}`}
+function rail(p){const x={G:14,M:50,D:86}[p];return `<svg viewBox="0 0 100 70" aria-hidden="true"><g stroke="currentColor"><path d="M8 14h84M8 35h84M8 56h84" stroke-width="7" opacity=".18"/><path d="M32 4v62M68 4v62" stroke-width="4"/></g><circle cx="${x}" cy="35" r="9" fill="#ffcc00" stroke="#15171a" stroke-width="2.5"/></svg>`}
+function renderWiz(){const st=STEPS[W.step],d=W.d,b=$('#wbody');
+  $('#wtitle').textContent=st.t;$('#wstep').textContent=`${W.i==null?'Nouveau module':'Modifier le module'} · étape ${W.step+1} sur ${STEPS.length}`;
+  $('#wdots').innerHTML=STEPS.map((s,i)=>`<i class="${i<W.step?'done':i===W.step?'on':''}"></i>`).join('');
+  const same=S.rows.filter((r,j)=>r.v===d.v&&(W.i==null||j<W.i)),prevRow=same[same.length-1];
+  if(st.k==='bloc'){b.innerHTML=shotHtml('ph1','Prendre la photo du bloc',"Cadrez l'étiquette bien droite")+
+    `<p class="msg">${W.busy?'<span class="spin"></span>':''}<span>${esc(W.msg)}</span></p>`+
+    (W.man||d.n?`<div class="f nomf"><label for="nom">Nom du module${W.lu?' (lu sur l’étiquette, corrigez si besoin)':''}</label><input id="nom" value="${esc(d.n)}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. TX21/24"></div>`+(W.infos&&W.infos.length?`<div class="lbl">Autres informations lues (touchez pour l'utiliser comme nom)</div><div class="chips">${W.infos.map((x,i)=>`<button data-act="info" data-x="${i}">${esc(x)}</button>`).join('')}</div>`:'')
+      :`<button class="manual" data-act="man">Entrée manuelle</button>`)+
+    (W.i!=null?'<button class="del" data-act="del">Supprimer ce module</button>':'')}
+  else if(st.k==='pos'){
+    b.innerHTML=`<p style="margin:0 0 12px;font-weight:600">${esc(d.n)}</p><div class="posb">${['G','M','D'].map(p=>`<button data-act="pos" data-p="${p}" class="${d.p===p?'sel':''}" aria-pressed="${d.p===p}">${rail(p)}${POS[p]}</button>`).join('')}</div>`}
+  else if(st.k==='pk'){b.innerHTML=`<p style="margin:0 0 12px;font-weight:600">${esc(d.n)} · ${esc(POS[d.p]||'')}</p><div class="f big"><label for="pk">PK (position dans la voie)</label><input id="pk" inputmode="numeric" value="${esc(d.k)}" placeholder="ex. 4627" autocomplete="off"></div>`+
+    (prevRow?`<p class="hint">Module précédent : <b>${esc(prevRow.n)}</b> au PK <b>${esc(prevRow.k)}</b></p>`:'')+
+    `<div class="f" style="margin-top:16px"><label for="h">Hauteur (si nécessaire)</label><input id="h" inputmode="decimal" value="${esc(d.h)}" placeholder="ex. 2,5"></div>`}
+  else if(st.k==='photo'){b.innerHTML=shotHtml('ph2','Photo du module entier','Reculez pour avoir tout le module')+`<button class="skip" data-act="skip">Passer sans photo</button>`}
+  else{b.innerHTML=`<p style="margin:0 0 12px;font-weight:600">${esc(d.n)} · ${esc(POS[d.p]||'')} · PK ${esc(d.k)}</p><div class="etat"><button class="ok ${d.e==='OK'?'sel':''}" data-act="etat" data-e="OK">OK</button><button class="nok ${d.e==='NOK'?'sel':''}" data-act="etat" data-e="NOK">NOK</button></div>`+
+    `<div class="lbl">Commentaire</div><div class="chips">${COMS.map((c,i)=>`<button data-act="com" data-x="${i}">${esc(c)}</button>`).join('')}</div><div class="f"><textarea id="com" rows="3" aria-label="Commentaire">${esc(d.c)}</textarea></div>`}
+  $('#wnext').textContent=W.step===STEPS.length-1?'Valider et enregistrer':'Valider';$('#wback').textContent=W.step===0?'Tableau':'Retour';upd()}
+function next(){if(!valid())return;if(W.step<STEPS.length-1){W.step++;renderWiz();scrollTo(0,0);return}
+  const d=W.d;d.n=d.n.trim();let i=W.i;if(i==null){S.rows.push(d);i=S.rows.length-1}else S.rows[i]=d;save();closeWiz();flash(i);note('Module enregistré.')}
+function back(){if(W.step===0)closeWiz();else{W.step--;renderWiz();scrollTo(0,0)}}
+function focusNom(){W.man=true;const el=$('#nom');if(el){el.focus();const n=el.value.length;try{el.setSelectionRange(n,n)}catch(_){}}}
+
+/* photos et lecture de l'étiquette */
+function shrink(file,max){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const r=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c)};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'))};im.src=u})}
+function applyLines(w,lines){lines=(lines||[]).map(x=>String(x).split(/\n/)[0].trim()).filter(Boolean);const lu=lines[0]||'';w.lu=lu;w.infos=lines.slice(1,9);w.busy=false;w.man=true;
+  if(lu){w.d.n=lu;w.msg='Première information de l’étiquette :'}else w.msg="Étiquette illisible : tapez le nom.";if(W===w)renderWiz()}
+async function readLabel(c){const w=W;if(!sample){w.man=true;w.msg="Lecture automatique indisponible : tapez le nom.";renderWiz();return}
+  w.busy=true;w.msg="Lecture de l'étiquette…";w.lu='';w.infos=[];renderWiz();
+  try{const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));
+    const r=await sample(`Photo d'une étiquette d'équipement de voie du métro. Une étiquette peut contenir plusieurs informations (plusieurs lignes ou blocs de texte). Recopie exactement chaque information, dans l'ordre de lecture (de haut en bas, de gauche à droite), sans rien inventer. La première est le nom du module, par exemple TX21/24, TDA22/23-24, CfCV13/24-23, TIV50 AS2/24. Réponds uniquement par du JSON : {"infos":["première information","deuxième",...]}, avec une liste vide si l'étiquette est illisible.`,{images:[blob],modelTier:'quick'});
+    const m=String(r&&r.text||'').match(/\{[\s\S]*\}/);const v=m?JSON.parse(m[0]):{};
+    const infos=(Array.isArray(v.infos)?v.infos:v.lu?[v.lu]:[]).map(x=>String(x).split(/\n/)[0].trim()).filter(Boolean);const lu=infos[0]||'';w.lu=lu;w.infos=infos.slice(1);
+    if(lu){w.d.n=lu;w.man=true;w.msg='Première information de l’étiquette :'}else{w.man=true;w.msg="Étiquette illisible : tapez le nom."}
+  }catch(e){w.msg=e&&e.code==='rate_limited'?'Trop de demandes, réessayez dans un instant.':e&&e.code==='not_granted'?'Lecture automatique refusée : tapez le nom.':'Lecture impossible (réseau ?) : tapez le nom.';w.man=true}
+  w.busy=false;if(W===w)renderWiz()}
+
+/* confirmation, message */
+function ask(t,yes){return new Promise(res=>{$('#ovt').textContent=t;$('#ovyes').textContent=yes;$('#ov').hidden=false;const done=v=>{$('#ov').hidden=true;$('#ovyes').onclick=$('#ovno').onclick=null;res(v)};$('#ovyes').onclick=()=>done(true);$('#ovno').onclick=()=>done(false)})}
+window.__photo=(k,u,ocr)=>{if(!W)return;W.d[k]=u;if(ocr){W.busy=true;W.msg="Lecture de l'étiquette…";W.lu='';W.infos=[]}renderWiz()};
+window.__ocr=j=>{if(!W)return;let l=[];try{l=JSON.parse(j)||[]}catch(_){}applyLines(W,l)};
+window.__photoCancel=()=>{};
+window.__note=t=>note(t);
+window.__back=()=>{if(!$('#ov').hidden){$('#ovno').click();return true}if(W){back();return true}return false};
+let tt=0;function note(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(tt);tt=setTimeout(()=>el.hidden=true,3200)}
+
+/* Excel */
+function lib(){if(window.ExcelJS)return Promise.resolve();return new Promise((res,rej)=>{const s=document.createElement('script');s.src=AND?'exceljs.min.js':'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';s.onload=res;s.onerror=()=>rej(new Error('lib'));document.head.appendChild(s)})}
+async function exportX(){if(!VR().length){note(`Aucun module en voie ${S.hdr.voie} à exporter.`);return}
+  if(!AND&&!downloads){note("Export indisponible dans cette vue : ouvrez l'app dans Chrome.");return}
+  note('Préparation du fichier Excel…');
+  try{await lib()}catch(e){note("Impossible de charger l'outil Excel (pas de réseau ?).");return}
+  const H=S.hdr,wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Maintenance',{pageSetup:{paperSize:9,orientation:'landscape',margins:{left:.7,right:.7,top:.75,bottom:.75,header:.3,footer:.3}},headerFooter:{oddFooter:'&CINFRA-SIGOP-FORM-119_Maintenance Voie'}});
+  /* même mise en page que le formulaire 119 : page 1 = en-tête + 19 lignes, pages suivantes = ligne EQUIPE + ligne vide + 20 lignes */
+  ws.columns=[7.54,21.18,8.82,7.45,9.14,9.14,8.82,12.54,7.45,9.14,21.18].map(w=>({width:w}));
+  const F={name:'Calibri',size:11},BX={name:'Calibri',size:16},thin={style:'thin'},med={style:'medium'},B={top:thin,left:thin,bottom:thin,right:thin},ctr={horizontal:'center',vertical:'middle'};
+  const dt=H.date?new Date(H.date+'T12:00:00'):'';
+  const top=n=>{const r=ws.getRow(n);r.values=[null,'EQUIPE :',H.equipe,null,null,'STATION N° :',null,H.station,null,'DATE : ',dt];r.font=F;
+    ws.mergeCells(n,6,n,7);['B','F','J'].forEach(c=>{const x=ws.getCell(c+n);x.border={top:med,left:med,bottom:med,right:med};x.alignment=ctr});ws.getCell('K'+n).numFmt='dd/mm/yyyy';ws.getCell('K'+n).alignment={horizontal:'left'}};
+  top(1);ws.getRow(1).height=15;
+  const r2=ws.getRow(2);r2.values=[null,'Selection = ■','Voie '+H.voie,null,null,null,null,null,null,null,'■'];r2.font=F;r2.height=20.5;ws.mergeCells('C2:J2');
+  ws.getCell('B2').alignment=ctr;ws.getCell('C2').alignment=ctr;ws.getCell('K2').font=BX;ws.getCell('K2').alignment=ctr;
+  ws.getRow(3).values=[null,'Matériel (Nom)','Type','Position Voie /SN',null,null,'PK ','Hauteur (si nécessaire)','Etat',null,'Commentaire'];ws.getRow(3).height=18;
+  ws.getRow(4).values=[null,null,null,'Gauche','Centré','Droite',null,null,'OK','NOK'];
+  ['B3:B4','C3:C4','D3:F3','G3:G4','H3:H4','I3:J3','K3:K4'].forEach(r=>ws.mergeCells(r));
+  for(let n=3;n<=4;n++)for(let c=2;c<=11;c++){const x=ws.getCell(n,c);x.font=F;x.border=B;x.alignment={...ctr,wrapText:true}}
+  const line=(n,r)=>{const k=r?String(r.k).trim():'';const row=ws.getRow(n);row.height=24;
+    row.values=[null,r?r.n:null,r&&r.t||null,r&&r.p==='G'?'■':'□',r&&r.p==='M'?'■':'□',r&&r.p==='D'?'■':'□',r?(/^\d+$/.test(k)?+k:k):null,r&&r.h||null,r&&r.e==='OK'?'■':'□',r&&r.e==='NOK'?'■':'□',r&&r.c||null];
+    for(let c=2;c<=11;c++){const x=ws.getCell(n,c);x.border=B;x.font=[4,5,6,9,10].includes(c)?BX:F;x.alignment=c===2||c===11?{vertical:'middle',wrapText:true}:{horizontal:'center',vertical:'middle',indent:0}}};
+  const R=VR().map(x=>x[0]);let n=5,i=0;
+  for(;n<=23;n++,i++)line(n,R[i]);
+  while(i<R.length){top(n);ws.getRow(n).height=24;n++;ws.getRow(n).height=24;n++;for(let j=0;j<20;j++,n++,i++)line(n,R[i])}
+  ws.pageSetup.printArea=`A1:M${n-1}`;
+  const P=wb.addWorksheet('Photos');P.columns=[{header:'N°',width:5},{header:'Module',width:26},{header:'PK',width:9},{header:'Photo du bloc',width:42},{header:'Photo du module',width:42}];
+  P.getRow(1).font={bold:true};
+  R.forEach((r,i)=>{const row=P.addRow([i+1,r.n,r.k]);row.height=170;row.alignment={vertical:'top',wrapText:true};
+    [[r.ph1,3],[r.ph2,4]].forEach(([u,col])=>{if(!u)return;const id=wb.addImage({base64:u,extension:'jpeg'});P.addImage(id,{tl:{col:col+.05,row:i+1.05},ext:{width:290,height:218}})})});
+  const buf=await wb.xlsx.writeBuffer();
+  const fn=`RAP_${H.date||today()}_119_${H.equipe||'equipe'}_${H.station||'station'}_V${H.voie}_FR.xlsx`.replace(/[^A-Za-z0-9._-]+/g,'-');
+  if(AND){const u8=new Uint8Array(buf);let bin='';for(let k=0;k<u8.length;k+=0x8000)bin+=String.fromCharCode.apply(null,u8.subarray(k,k+0x8000));
+    const res=AND.saveFile(fn,btoa(bin));
+    if(res==='ok'){if(await ask(`Fichier enregistré dans Téléchargements › Entretien voies. Le partager maintenant (mail, WhatsApp…) ?`,'Partager'))AND.shareLast()}else note('Enregistrement impossible : '+res);return}
+  try{await downloads.save({filename:fn,data:new Blob([buf])});note('Fichier Excel enregistré.')}
+  catch(e){note(e&&e.code==='declined'?'Export annulé.':e&&e.code==='host_unavailable'?"Cette app ne peut pas enregistrer de fichier : ouvrez la page dans Chrome.":e&&e.code==='rate_limited'?'Patientez un instant puis réessayez.':"L'export n'a pas abouti.")}}
+
+/* événements */
+['eq','sta','dt'].forEach(id=>$('#'+id).addEventListener('input',e=>{S.hdr[{eq:'equipe',sta:'station',dt:'date'}[id]]=e.target.value;save()}));
+$('#voie').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.hdr.voie=b.dataset.v;fillHdr();save();renderHome()});
+$('#list').addEventListener('click',e=>{const r=e.target.closest('.row');if(r)openWiz(+r.dataset.i)});
+$('#add').onclick=()=>{openWiz(null);if(AND){AND.takePhoto('ph1',true);return}const c=$('#wbody input[data-ph="ph1"]');if(c)c.click()};
+$('#exp').onclick=exportX;
+$('#reset').onclick=async()=>{if(!S.rows.length||await ask('Effacer les voies 1 et 2 et commencer un nouveau rapport ? Pensez à exporter les deux voies avant.','Effacer')){S.rows=[];S.hdr.date=today();fillHdr();save();renderHome()}};
+$('#wnext').onclick=next;$('#wback').onclick=back;$('#wcancel').onclick=closeWiz;
+const wb=$('#wbody');
+wb.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||!W)return;const a=b.dataset.act,d=W.d;
+  if(a==='cam'){AND.takePhoto(b.dataset.ph,b.dataset.ph==='ph1');return}
+  if(a==='man'){W.man=true;renderWiz();focusNom()}
+  else if(a==='info'){d.n=W.infos[+b.dataset.x];renderWiz()}
+  else if(a==='pos'){d.p=b.dataset.p;renderWiz()}
+  else if(a==='etat'){d.e=d.e===b.dataset.e?'':b.dataset.e;renderWiz()}
+  else if(a==='com'){const c=COMS[+b.dataset.x];d.c=d.c?d.c+', '+c:c;$('#com').value=d.c}
+  else if(a==='skip'){d.ph2='';W.step++;renderWiz();scrollTo(0,0)}
+  else if(a==='del'){if(await ask(`Supprimer « ${d.n||'ce module'} » du tableau ?`,'Supprimer')){S.rows.splice(W.i,1);save();closeWiz();note('Module supprimé.')}}});
+wb.addEventListener('input',e=>{if(!W)return;const t=e.target,d=W.d;
+  if(t.id==='nom')d.n=t.value
+  else if(t.id==='pk')d.k=t.value;else if(t.id==='h')d.h=t.value;else if(t.id==='com')d.c=t.value;upd()});
+wb.addEventListener('change',async e=>{const t=e.target,k=t.dataset&&t.dataset.ph,f=t.files&&t.files[0];if(!k||!f||!W)return;
+  try{const c=await shrink(f,1280);W.d[k]=c.toDataURL('image/jpeg',.72);renderWiz();if(k==='ph1')readLabel(c)}catch(_){note('Photo illisible, réessayez.')}});
+
+load();
+(async()=>{const u=window.claude&&window.claude.use;if(!u)return;
+  u('sample').then(s=>{sample=s}).catch(()=>{});
+  u('downloads').then(d=>{downloads=d}).catch(()=>{})})();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+name: Fabriquer l'APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Outil Excel (ExcelJS) inclus dans l'app pour l'export sans réseau
+        run: curl -fsSL -o app/src/main/assets/exceljs.min.js https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js
+
+      - name: Compiler
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Renommer
+        run: cp app/build/outputs/apk/release/app-release.apk "EntretienVoies-v${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EntretienVoies-v${{ github.run_number }}
+          path: EntretienVoies-v${{ github.run_number }}.apk
+
+      - name: Publier dans Releases (lien de téléchargement direct)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Entretien voies v${{ github.run_number }}
+          make_latest: true
+          files: EntretienVoies-v${{ github.run_number }}.apk
+          body: |
+            Ouvrez ce lien sur le téléphone, touchez le fichier .apk pour le télécharger puis pour l'installer.
+            Une nouvelle version s'installe par-dessus l'ancienne sans effacer les relevés.
